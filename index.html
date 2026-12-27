@@ -17,6 +17,8 @@ canvas{display:block;position:fixed;left:50%;top:50%;transform:translate(-50%,-5
 #main,.row{display:flex;flex-direction:column;gap:6px;align-items:center}.row{flex-direction:row}
 [hidden]{display:none!important}
 #menu .row button{min-width:80px}
+#nick{width:170px;padding:8px;border-radius:8px;border:0;text-align:center;font:700 15px system-ui;user-select:text;-webkit-user-select:text}
+#nickrow{display:flex;gap:6px;align-items:center;font:800 15px system-ui}
 #fcode,#code{width:130px;padding:8px;border-radius:8px;border:0;text-transform:uppercase;text-align:center;font:700 15px system-ui;user-select:text;-webkit-user-select:text}
 #status{text-align:center;padding:0 10px;font-size:14px;user-select:text;-webkit-user-select:text;word-break:break-all}
 @media (max-width:560px){#menu{position:fixed}}
@@ -65,7 +67,7 @@ canvas{display:block;position:fixed;left:50%;top:50%;transform:translate(-50%,-5
 .admin-player{background:#ffffff0d;border:1px solid #ffffff24;border-radius:12px;padding:11px 12px;text-align:left}
 .admin-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
 .admin-dot{width:13px;height:13px;border-radius:50%;flex:0 0 auto;box-shadow:0 0 10px currentColor}
-.admin-name{font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-name{font-size:16px;font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .admin-badge{font:800 11px system-ui;border-radius:999px;padding:4px 8px;background:#38bdf833;color:#bae6fd;white-space:nowrap}
 .admin-badge.fight{background:#fb71853d;color:#fecdd3}.admin-badge.lobby{background:#facc1533;color:#fde68a}.admin-badge.menu{background:#a78bfa33;color:#ddd6fe}
 .admin-meta{font-size:13px;line-height:1.65;color:#ffffffd9;word-break:break-word}
@@ -85,6 +87,7 @@ canvas{display:block;position:fixed;left:50%;top:50%;transform:translate(-50%,-5
   <div id="menu">
     <h1 id="title">VS ARENA</h1>
     <div id="main">
+      <div id="nickrow"><label for="nick">Adın:</label><input id="nick" maxlength="16" placeholder="Oyuncu adı" autocomplete="off"></div>
       <button id="host">Online: Oda Kur</button>
       <button id="hostboss">Online: 2v1 Boss Odası Kur</button>
       <div class="row"><input id="code" maxlength="6" placeholder="ODA KODU" autocomplete="off"><button id="join">Katıl</button></div>
@@ -260,6 +263,24 @@ let chosen=['balanced','balanced','balanced'],ready=[false,false,false],cdTimer=
 function moveDur(f,a){return Math.max(8,Math.round(MOVES[a].dur*(f.spdMul||1)))}
 function moveRange(f,a){return{...MOVES[a],dur:moveDur(f,a),from:Math.max(2,Math.round(MOVES[a].from*(f.spdMul||1))),to:Math.max(4,Math.round(MOVES[a].to*(f.spdMul||1)))}}
 
+// ---- OYUNCU ADI (nick): menüden yazılır, saklanır, presence/lobi/maçta görünür ----
+function cleanNick(v){return [...String(v==null?'':v).replace(/[<>&"'`\u0000-\u001f\u007f]/g,'').replace(/\s+/g,' ').trim()].slice(0,16).join('').trim()}
+const autoNick=()=>'Oyuncu-'+Math.floor(1000+Math.random()*9000);
+let myNick='';try{myNick=cleanNick(localStorage.getItem('vs-nick'))}catch(e){}
+if(!myNick){myNick=autoNick();try{localStorage.setItem('vs-nick',myNick)}catch(e){}}
+let playerNames=['','',''];
+function saveNick(){try{localStorage.setItem('vs-nick',myNick)}catch(e){}}
+function applyNick(fromInput){
+  const el=document.getElementById('nick');
+  if(fromInput)myNick=cleanNick(el?el.value:'')||myNick;
+  if(!myNick)myNick=autoNick();
+  saveNick();
+  if(el&&document.activeElement!==el)el.value=myNick;
+  playerNames[net?myIndex():0]=myNick;
+  if(net)broadcast({type:'sel',who:myIndex(),ch:chosen[myIndex()],ready:ready[myIndex()],nick:myNick});
+  if(typeof publishPresence==='function')try{publishPresence(true)}catch(e){}
+  if(state==='select')renderSelect();
+}
 function fighter(i){
   const chKey=(chosen[i]&&CHARS[chosen[i]])?chosen[i]:'balanced';
   const hero=(chKey==='founder')&&(i===0&&isFounder(myCode));
@@ -269,7 +290,8 @@ function fighter(i){
   const kind=hero?'founder':(chKey==='founder'?'balanced':chKey);
   const startX=teamMode?[360,1080,1280][i]:(i?1120:480);
   const color=['#38bdf8','#fb7185','#a78bfa'][i];
-  return{hero,kind,team:teamMode?(i===0?0:1):i,speed:c.speed,dmgMul:c.dmgMul,spdMul:c.spdMul,pushMul:c.pushMul,max,pose:null,god:false,swing:0,combo:0,comboT:0,blockT:0,lastAtk:'',sameAtk:0,tapDir:0,tapTimer:0,dashT:0,dashDir:0,dashCd:0,invuln:0,jumps:0,charging:0,kame:0,kameFire:0,warnTxt:'',ssj:false,ssjT:0,transforming:0,call:'',callT:0,callC:'#fff',i,x:startX,y:FLOOR,vy:0,vx:0,dir:i?-1:1,hp:max,energy:30,act:null,t:0,hit:false,stun:0,block:false,prev:{},walk:0,color,name:hero?'👑 KURUCU':(boss?'P1 BOSS':'')+(boss?' · ':'')+(!boss?baseName+' · ':'')+c.label.split(' ')[1]}}
+  const nick=cleanNick(playerNames[i])||(i===myIndex()?myNick:'');
+  return{hero,kind,team:teamMode?(i===0?0:1):i,speed:c.speed,dmgMul:c.dmgMul,spdMul:c.spdMul,pushMul:c.pushMul,max,pose:null,god:false,swing:0,combo:0,comboT:0,blockT:0,lastAtk:'',sameAtk:0,tapDir:0,tapTimer:0,dashT:0,dashDir:0,dashCd:0,invuln:0,jumps:0,charging:0,kame:0,kameFire:0,warnTxt:'',ssj:false,ssjT:0,transforming:0,call:'',callT:0,callC:'#fff',i,x:startX,y:FLOOR,vy:0,vx:0,dir:i?-1:1,hp:max,energy:30,act:null,t:0,hit:false,stun:0,block:false,prev:{},walk:0,color,nick,name:hero?'👑 '+(nick||'KURUCU'):((nick?nick+' · ':'')+(boss?'P1 BOSS · ':baseName+' · ')+c.label.split(' ')[1])}}
 function newRound(){cine=null;
   const downed=round>1?p.map(f=>f.pose==='down'):[];
   p=slots().map(i=>fighter(i));balls=[];beams=[];clash=null;sparks=[];timer=99;frame=0;msg='RAUNT '+round;state='intro';
@@ -339,10 +361,10 @@ function sanitizeGameMsg(d){
   switch(d.type){
     case 'sel':
       if(![0,1,2].includes(d.who)||!CHARS[d.ch])return null;
-      return{type:'sel',who:d.who,ch:d.ch,ready:!!d.ready};
+      return{type:'sel',who:d.who,ch:d.ch,ready:!!d.ready,nick:cleanNick(d.nick)};
     case 'hello':
       if(![1,2].includes(d.slot))return null;
-      return{type:'hello',slot:d.slot,team:!!d.team};
+      return{type:'hello',slot:d.slot,team:!!d.team,nicks:Array.isArray(d.nicks)?d.nicks.slice(0,3).map(cleanNick):[]};
     case 'full':
       return{type:'full'};
     case 'lobby':
@@ -661,7 +683,7 @@ function buildSelButtons(slot){
     onTap(b,()=>{
       if(b.disabled)return;
       chosen[slot]=key;
-      if(net)broadcast({type:'sel',who:slot,ch:key,ready:ready[slot]});
+      if(net)broadcast({type:'sel',who:slot,ch:key,ready:ready[slot],nick:playerNames[slot]||myNick});
       renderSelect();
     });
     box.appendChild(b);
@@ -669,8 +691,10 @@ function buildSelButtons(slot){
 }
 function renderSelect(){
   $('sel2').hidden=!teamMode;
-  document.querySelector('#sel0 h3').textContent=teamMode?'👑 P1 BOSS (Mavi)':'P1 (Mavi)';
-  $('sel1t').textContent=mode==='cpu'?'CPU (Kırmızı)':(teamMode?'P2 (Kırmızı) — Takım':'P2 (Kırmızı)');
+  const nickTag=i=>playerNames[i]?'👤 '+playerNames[i]+' — ':'';
+  document.querySelector('#sel0 h3').textContent=nickTag(0)+(teamMode?'👑 P1 BOSS (Mavi)':'P1 (Mavi)');
+  $('sel1t').textContent=nickTag(1)+(mode==='cpu'?'CPU (Kırmızı)':(teamMode?'P2 (Kırmızı) — Takım':'P2 (Kırmızı)'));
+  $('sel2t').textContent=nickTag(2)+'P3 (Mor) — Takım';
   slots().forEach(slot=>{
     const c=CHARS[chosen[slot]]||CHARS.balanced;
     const waiting=net==='host'&&slot>0&&!guestConns[slot];
@@ -686,6 +710,7 @@ function renderSelect(){
 }
 function openSelect(m){
   stopCd();mode=m;state='select';
+  if(!net){playerNames=[myNick,m==='cpu'?'CPU':'P2','']}else playerNames[myIndex()]=myNick;
   if(chosen[0]==='founder'&&(!isFounder(myCode)||net==='guest'))chosen[0]='balanced';
   if(chosen[1]==='founder')chosen[1]='balanced';
   if(chosen[2]==='founder')chosen[2]='balanced';
@@ -722,7 +747,7 @@ onTap($('ready'),()=>{
   if(net){
     const me=myIndex();
     ready[me]=!ready[me];
-    broadcast({type:'sel',who:me,ch:chosen[me],ready:ready[me]});
+    broadcast({type:'sel',who:me,ch:chosen[me],ready:ready[me],nick:myNick});
     renderSelect();
     if(net==='host'&&allReady())startCountdown();
   }else{
@@ -746,7 +771,7 @@ function returnToLobby(text){
 function guestLeft(slot,c){
   if(net!=='host'||guestConns[slot]!==c)return; // bayat bağlantı yeni oyuncuyu atamaz
   guestConns[slot]=null;
-  ready[slot]=false;againVotes[slot]=false;chosen[slot]='balanced';input[slot]={};latch[slot]={};
+  ready[slot]=false;againVotes[slot]=false;chosen[slot]='balanced';playerNames[slot]='';input[slot]={};latch[slot]={};
   if(state==='select'||state==='menu'&&!p.length){
     // Lobide çıkış: kalanların ready/karakter seçimi SIFIRLANMAZ, sadece slot boşalır.
     stopCd();broadcast({type:'cd',n:0});broadcast({type:'slotfree',slot});
@@ -763,7 +788,7 @@ function online(role,code,team){
   if(!getSupabase())return showMenu('VS ARENA','index.html içindeki SUPABASE_URL ve SUPABASE_ANON_KEY alanlarını doldur.');
   net=role;mode='online';teamMode=!!team;mySlot=1;guestConns=[null,null,null];
   roomInvite=role==='host'?location.href.split(/[?#]/)[0]+'?oda='+code:'';
-  chosen=['balanced','balanced','balanced'];ready=[false,false,false];syncPads();
+  chosen=['balanced','balanced','balanced'];ready=[false,false,false];playerNames=['','',''];playerNames[role==='host'?0:1]=myNick;syncPads();
   showMenu('ONLINE','Bağlanıyor…',{busy:true});
   const me=peer=new Peer(code,role);
   me.on('status',txt=>{if(peer===me&&state!=='select')$('status').textContent=txt});
@@ -789,7 +814,7 @@ function online(role,code,team){
 }
 function sendAllSel(to){
   slots().forEach(i=>{
-    const m={type:'sel',who:i,ch:chosen[i],ready:ready[i]};
+    const m={type:'sel',who:i,ch:chosen[i],ready:ready[i],nick:playerNames[i]||''};
     if(to)to.send(m);else broadcast(m);
   });
 }
@@ -802,20 +827,20 @@ function wire(c,slot){
     if(net==='host'){
       if(teamMode&&net!=='guest')chosen[0]=isFounder(myCode)?'founder':'heavy';
       else if(!teamMode)chosen[0]=isFounder(myCode)?'founder':'balanced';
-      c.send({type:'hello',slot,team:teamMode});
+      playerNames[0]=myNick;c.send({type:'hello',slot,team:teamMode,nicks:playerNames});
       if(state==='fight'||state==='intro'||state==='ko'){
         // boş slot maç ortasında dolduysa (çıkış kaçırılmışsa) lobiye dön
         returnToLobby('Yeni oyuncu katıldı, karakter seçimine dönüldü.');
       }else{
         if(state!=='select')openSelect('online');else renderSelect();
         sendAllSel(c);
-        broadcast({type:'sel',who:slot,ch:chosen[slot],ready:ready[slot]});
+        broadcast({type:'sel',who:slot,ch:chosen[slot],ready:ready[slot],nick:playerNames[slot]||''});
         if(teamMode&&!(guestConns[1]&&guestConns[2]))$('status').textContent='Bir takım oyuncusu daha bekleniyor… Davet linki: '+roomInvite;
         else $('status').textContent='Oyuncu katıldı. Karakter seçip HAZIR olun.';
       }
     }else{
       openSelect('online');
-      c.send({type:'sel',who:mySlot,ch:chosen[mySlot],ready:ready[mySlot]});
+      c.send({type:'sel',who:mySlot,ch:chosen[mySlot],ready:ready[mySlot],nick:myNick});
     }
   });
   c.on('close',()=>{
@@ -835,14 +860,16 @@ function wire(c,slot){
       return;
     }
     if(d.type==='slotfree'&&net==='guest'){
-      ready[d.slot]=false;againVotes[d.slot]=false;chosen[d.slot]='balanced';
+      ready[d.slot]=false;againVotes[d.slot]=false;chosen[d.slot]='balanced';playerNames[d.slot]='';
       stopCd();
       if(state==='select'){renderSelect();$('status').textContent='Oyuncu ayrıldı, yeni oyuncu bekleniyor.'}
       return;
     }
     if(d.type==='hello'&&net==='guest'){
       mySlot=d.slot;teamMode=!!d.team;syncPads();
-      if(state==='select'){openSelect('online');c.send({type:'sel',who:mySlot,ch:chosen[mySlot],ready:ready[mySlot]})}
+      if(Array.isArray(d.nicks))d.nicks.forEach((n,i)=>{if(n)playerNames[i]=n});
+      playerNames[mySlot]=myNick;
+      if(state==='select'){openSelect('online');c.send({type:'sel',who:mySlot,ch:chosen[mySlot],ready:ready[mySlot],nick:myNick})}
       return;
     }
     if(d.type==='sel'){
@@ -850,6 +877,7 @@ function wire(c,slot){
       if(net==='host'&&who!==slot)return; // misafir sadece kendi slotunu değiştirebilir
       if(who>0&&d.ch==='founder')return; // Sadece oda kuran Kurucu seçebilir
       if(d.ch&&CHARS[d.ch])chosen[who]=d.ch;
+      if(d.nick)playerNames[who]=d.nick;
       ready[who]=!!d.ready;
       if(net==='host')broadcast(d); // diğer misafir de görsün
       if(state==='select'){
@@ -919,6 +947,11 @@ onTap($('again'),()=>{if(net&&anyConnOpen()){voteAgain(myIndex());broadcast({typ
 onTap($('pickagain'),()=>{againVotes=[false,false,false];if(net)broadcast({type:'pick'});openSelect(net?'online':mode)});
 const invite=new URLSearchParams(location.search).get('oda');
 if(invite){$('code').value=invite.slice(0,6);$('status').textContent='Davet aldın: Katıl\'a bas.'}
+{const el=$('nick');if(el){el.value=myNick;
+  el.addEventListener('input',()=>applyNick(true));
+  el.addEventListener('change',()=>{if(!cleanNick(el.value)){myNick=autoNick();el.value=myNick}applyNick(true);el.value=myNick});
+  el.addEventListener('keydown',e=>{if(e.key==='Enter')el.blur()});
+}}
 
 // ---- ADMIN PANELİ + AKTİF OYUNCU TAKİBİ ----
 // Her oyuncu yalnızca oyun durumunu genel presence kanalına yayınlar; kişisel veri gönderilmez.
@@ -939,6 +972,7 @@ function adminPayload(){
   const modeLabel=net?(teamMode?'2v1 Boss':'1v1'):(state==='menu'?'Ana Menü':(mode==='cpu'?'Antrenman CPU':'Aynı Cihazda 2 Kişi'));
   return{
     id:presenceId,
+    nick:myNick,
     role:net==='host'?'Host':(net==='guest'?'Misafir':'Yerel'),
     character,
     mode:modeLabel,
@@ -958,6 +992,7 @@ function cleanAdminPlayer(id,raw){
   const room=typeof raw.room==='string'?raw.room.toUpperCase().slice(0,6):'';
   return{
     id:String(id||raw.id||'').slice(0,48),
+    nick:cleanNick(raw.nick)||'Oyuncu',
     role:ADMIN_ROLES.includes(raw.role)?raw.role:'Yerel',
     character:ADMIN_CHARS.includes(raw.character)?raw.character:'Dengeli',
     mode:ADMIN_MODES.includes(raw.mode)?raw.mode:'Ana Menü',
@@ -987,7 +1022,7 @@ function syncAdminPlayers(left){
 function publishPresence(force){
   const payload=adminPayload();
   adminPlayers.set(presenceId,payload);
-  const sig=[payload.role,payload.character,payload.mode,payload.room,payload.status,payload.color].join('|');
+  const sig=[payload.nick,payload.role,payload.character,payload.mode,payload.room,payload.status,payload.color].join('|');
   const now=Date.now();
   if(!force&&sig===lastPresenceSig&&now-lastPresenceAt<5000)return;
   lastPresenceSig=sig;lastPresenceAt=now;
@@ -1028,7 +1063,7 @@ function renderAdmin(){
     const top=document.createElement('div');top.className='admin-top';
     const dot=document.createElement('span');dot.className='admin-dot';dot.style.background=pl.color;dot.style.color=pl.color;
     const name=document.createElement('span');name.className='admin-name';
-    name.textContent=(pl.character==='Kurucu'?'👑 ':'')+pl.character+' • '+pl.role+(pl.id===presenceId?' (Sen)':'');
+    name.textContent='👤 '+pl.nick+' • '+pl.character+' • '+pl.role+(pl.id===presenceId?' (Sen)':'');
     const badge=document.createElement('span');badge.className='admin-badge '+(pl.status==='Maçta'?'fight':pl.status==='Ana menüde'?'menu':'lobby');badge.textContent=pl.status;
     top.append(dot,name,badge);card.appendChild(top);
     const meta=document.createElement('div');meta.className='admin-meta';
@@ -1770,6 +1805,10 @@ function draw(){
   if(cine){x.fillStyle='rgba(0,0,0,'+.65*ease(cine.t/20)*(1-ease((cine.t-(cine.end-25))/25))+')';x.fillRect(-WORLD,-H,WORLD*3,H*3)}
   else if(trF){x.fillStyle='rgba(5,2,20,'+.5*Math.sin(Math.PI*transPr(trF))+')';x.fillRect(-WORLD,-H,WORLD*3,H*3)} // ekran kararır
   [...p].sort((a,b)=>(a.pose==='win')-(b.pose==='win')).forEach(drawFighter);
+  p.forEach(f=>{const nick=cleanNick(f.nick);if(!nick||f.pose==='down')return; // maçta karakter üstünde ad etiketi
+    x.font='900 15px system-ui';const wdt=x.measureText(nick).width+16,ly=f.y-(f.hero?196:178);
+    x.fillStyle='rgba(7,5,18,.72)';x.beginPath();x.roundRect(f.x-wdt/2,ly-15,wdt,21,10);x.fill();
+    text(nick,f.x,ly,15,f.hero?'#ffd700':f.color)});
   if(cine&&cine.t>=cine.boom){const d=cine.kind==='god'?p[cine.a]:cineFoe(),a=p[cine.a],r=(cine.t-cine.boom)*14;x.globalAlpha=Math.max(0,1-(cine.t-cine.boom)/45);x.strokeStyle='#fff';x.lineWidth=10;
     x.beginPath();x.arc(d.x,d.y-110,r,0,7);x.stroke();
     x.strokeStyle=a.hero?'#ffd700':a.color;x.lineWidth=5;x.beginPath();x.arc(d.x,d.y-110,r*1.22,0,7);x.stroke();
@@ -1984,7 +2023,7 @@ setInterval(()=>{
   if(net==='guest'&&conn&&conn.open)conn.send({type:'keys',k:{...input[mySlot]}});
 },100);
 // oda sahibi durumu yollar: direkt bağlantıda 60, sunucu üzerinden 30 kez/sn
-const SNAP_FIELDS=['hero','kind','team','pose','god','swing','call','callT','callC','i','x','y','vy','vx','dir','hp','max','energy','act','t','stun','block','walk','color','name','warn','up','thud','winT','champ','downT','riseT','invuln','dashT','combo','speed','charging','kame','kameFire','ssj','ssjT','transforming','warnTxt'];
+const SNAP_FIELDS=['hero','kind','team','pose','god','swing','call','callT','callC','i','x','y','vy','vx','dir','hp','max','energy','act','t','stun','block','walk','color','name','nick','warn','up','thud','winT','champ','downT','riseT','invuln','dashT','combo','speed','charging','kame','kameFire','ssj','ssjT','transforming','warnTxt'];
 let lastSnap=0;
 setInterval(()=>{
   const now=performance.now();
