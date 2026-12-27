@@ -46,6 +46,7 @@ canvas{display:block;position:fixed;left:50%;top:50%;transform:translate(-50%,-5
 #menu .sel-btns button.fbtn.active{background:#facc15;color:#1a1200;border-color:#fff}
 #menu .sel-btns button:disabled{opacity:.45;cursor:default}
 #ready{min-width:180px;background:#22c55e;color:#052e16}
+#hostboss.locked{opacity:.55;filter:grayscale(.6)}
 #ready.on{background:#16a34a;color:#fff;box-shadow:0 0 12px #22c55e88}
 #sel-cd{font:900 32px system-ui;color:#ffcc33;min-height:36px}
 @media (hover:hover) and (pointer:fine){#pads{display:none}}
@@ -256,7 +257,8 @@ const FOUNDER_HASH=639996744;
 const hash=t=>{let h=2166136261;for(const c of t)h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;return h};
 let myCode='';try{myCode=localStorage.getItem('vs-kurucu')||''}catch(e){}
 const isFounder=c=>typeof c==='string'&&hash(c)===FOUNDER_HASH;
-function founderLabel(){$('founder').textContent=isFounder(myCode)?'👑 Kurucu Karakteri: AÇIK':'👑 Kurucu Girişi'}
+function founderLabel(){const open=isFounder(myCode);$('founder').textContent=open?'👑 Kurucu Karakteri: AÇIK':'👑 Kurucu Girişi';const hb=$('hostboss');if(hb){hb.textContent=(open?'👑 ':'🔒 ')+'Online: 2v1 Boss Odası Kur';hb.classList.toggle('locked',!open);hb.setAttribute('aria-disabled',open?'false':'true');hb.title=open?'':'2v1 Boss odasını sadece Kurucu kodu olanlar açabilir'}}
+function promptBossLock(){showMenu('VS ARENA','2v1 Boss odasını sadece Kurucu kodu olanlar açabilir');$('fbox').hidden=false;const f=$('fcode');if(f&&f.focus)f.focus()}
 function saveCode(){try{localStorage.setItem('vs-kurucu',myCode)}catch(e){}founderLabel()}
 onTap($('founder'),()=>{
   if(isFounder(myCode)){myCode='';$('status').textContent='';saveCode()}
@@ -721,6 +723,7 @@ function guestLeft(slot,c){
 }
 onTap($('leave'),()=>leave());
 function online(role,code,team){
+  if(role==='host'&&team&&!isFounder(myCode)){promptBossLock();return false} // 2v1 Boss odasını sadece Kurucu kodu açık olan açabilir (misafir katılımı kodsuz)
   if(!window.supabase||!window.supabase.createClient)return showMenu('VS ARENA','Online kütüphanesi (Supabase) yüklenemedi. İnternetini kontrol et.');
   if(!getSupabase())return showMenu('VS ARENA','index.html içindeki SUPABASE_URL ve SUPABASE_ANON_KEY alanlarını doldur.');
   net=role;mode='online';teamMode=!!team;mySlot=1;guestConns=[null,null,null];
@@ -875,7 +878,7 @@ function voteAgain(from){
   }
 }
 onTap($('host'),()=>online('host',roomCode(),false));
-onTap($('hostboss'),()=>online('host',roomCode(),true));
+onTap($('hostboss'),()=>{if(!isFounder(myCode)){promptBossLock();return}online('host',roomCode(),true)});
 onTap($('join'),()=>{const c=$('code').value.trim().toUpperCase();if(c.length===6)online('guest',c,false);else $('status').textContent='6 haneli oda kodunu yaz.'});
 onTap($('again'),()=>{if(net&&anyConnOpen()){voteAgain(myIndex());broadcast({type:'again',from:myIndex()})}else if(!net)start(mode)});
 onTap($('pickagain'),()=>{againVotes=[false,false,false];if(net)broadcast({type:'pick'});openSelect(net?'online':mode)});
