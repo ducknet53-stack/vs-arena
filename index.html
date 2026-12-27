@@ -52,6 +52,29 @@ canvas{display:block;position:fixed;left:50%;top:50%;transform:translate(-50%,-5
 @media (hover:hover) and (pointer:fine){#pads{display:none}}
 #controls{max-width:640px;background:#ffffff10;border:1px solid #ffffff22;border-radius:10px;padding:8px 14px;font-size:13px;line-height:1.7;text-align:center}
 #controls b{color:#ffcc33}
+#adminbtn.locked{opacity:.55;filter:grayscale(.6)}
+#admin{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:#070512d9;padding:14px}
+#admin[hidden]{display:none!important}
+.admin-card{width:min(760px,100%);max-height:min(88dvh,760px);display:flex;flex-direction:column;background:#17132e;border:2px solid #ffcc3388;border-radius:16px;box-shadow:0 18px 60px #000c;overflow:hidden}
+.admin-head{display:flex;align-items:center;gap:10px;padding:14px 16px;background:#241d47;border-bottom:1px solid #ffffff22}
+.admin-head h2{font-size:20px;letter-spacing:1px;flex:1}
+#admin-count{font:800 13px system-ui;color:#1a1200;background:#ffcc33;border-radius:999px;padding:5px 10px;white-space:nowrap}
+#admin-close{width:38px;height:38px;border:0;border-radius:10px;background:#ffffff1c;color:#fff;font-size:20px;cursor:pointer}
+#admin-note{padding:9px 16px 0;color:#ffffffb8;font-size:12px;text-align:center}
+#admin-list{padding:12px 14px 16px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.admin-player{background:#ffffff0d;border:1px solid #ffffff24;border-radius:12px;padding:11px 12px;text-align:left}
+.admin-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.admin-dot{width:13px;height:13px;border-radius:50%;flex:0 0 auto;box-shadow:0 0 10px currentColor}
+.admin-name{font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-badge{font:800 11px system-ui;border-radius:999px;padding:4px 8px;background:#38bdf833;color:#bae6fd;white-space:nowrap}
+.admin-badge.fight{background:#fb71853d;color:#fecdd3}.admin-badge.lobby{background:#facc1533;color:#fde68a}.admin-badge.menu{background:#a78bfa33;color:#ddd6fe}
+.admin-meta{font-size:13px;line-height:1.65;color:#ffffffd9;word-break:break-word}
+.admin-meta b{color:#ffcc33}
+.admin-bars{margin-top:8px;display:grid;gap:5px}
+.admin-bar{display:grid;grid-template-columns:34px 1fr 42px;align-items:center;gap:7px;font-size:11px;font-weight:800}
+.admin-track{height:9px;border-radius:999px;background:#0008;overflow:hidden}
+.admin-fill{height:100%;border-radius:999px;transition:width .35s}
+.admin-empty{grid-column:1/-1;text-align:center;padding:28px 10px;color:#ffffffb8}
 </style>
 </head>
 <body>
@@ -67,6 +90,7 @@ canvas{display:block;position:fixed;left:50%;top:50%;transform:translate(-50%,-5
       <div class="row"><input id="code" maxlength="6" placeholder="ODA KODU" autocomplete="off"><button id="join">Katıl</button></div>
       <button data-mode="pvp">Aynı Cihazda 2 Kişi</button>
       <button data-mode="cpu">Bilgisayara Karşı</button>
+      <button id="adminbtn">🛡️ Admin Paneli</button>
     </div>
     <div id="fbox" class="row" hidden><input id="fcode" maxlength="12" placeholder="KURUCU KODU" autocomplete="off"><button id="fok">Onayla</button></div>
     <button id="founder">👑 Kurucu Girişi</button>
@@ -99,6 +123,13 @@ canvas{display:block;position:fixed;left:50%;top:50%;transform:translate(-50%,-5
     <button id="again" hidden>Tekrar Oyna</button>
     <button id="pickagain" hidden>Karakter Seç</button>
     <button id="leave" hidden>Ana Menü</button>
+  </div>
+</div>
+<div id="admin" hidden role="dialog" aria-modal="true" aria-labelledby="admin-title">
+  <div class="admin-card">
+    <div class="admin-head"><h2 id="admin-title">🛡️ Admin Paneli</h2><span id="admin-count">0 aktif oyuncu</span><button id="admin-close" aria-label="Admin panelini kapat">×</button></div>
+    <p id="admin-note">Aktif oyuncular ve oyun durumları otomatik yenilenir.</p>
+    <div id="admin-list"></div>
   </div>
 </div>
 <div id="pads"><div class="pad" id="p1" data-label="P1"></div><div class="pad" id="p2" data-label="P2"></div></div>
@@ -249,7 +280,7 @@ function newRound(){cine=null;
 const $=id=>document.getElementById(id);
 function clearInput(){for(let i=0;i<3;i++){input[i]={};latch[i]={}}}
 function stopCd(){if(cdTimer){clearInterval(cdTimer);cdTimer=null}cdVal=0;$('sel-cd').hidden=true;$('sel-cd').textContent=''}
-function start(m){stopCd();againVotes=[false,false,false];mode=m;syncPads();round=1;wins=[0,0];clearInput();menu.style.display='none';newRound()}
+function start(m){closeAdmin();stopCd();againVotes=[false,false,false];mode=m;syncPads();round=1;wins=[0,0];clearInput();menu.style.display='none';newRound()}
 menu.querySelectorAll('[data-mode]').forEach(b=>onTap(b,()=>{b.blur();openSelect(b.dataset.mode)}));
 
 // ---- KURUCU KARAKTERİ (istemci tarafı kilit: kaynak kodu bilen biri aşabilir) ----
@@ -257,8 +288,11 @@ const FOUNDER_HASH=639996744;
 const hash=t=>{let h=2166136261;for(const c of t)h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;return h};
 let myCode='';try{myCode=localStorage.getItem('vs-kurucu')||''}catch(e){}
 const isFounder=c=>typeof c==='string'&&hash(c)===FOUNDER_HASH;
-function founderLabel(){const open=isFounder(myCode);$('founder').textContent=open?'👑 Kurucu Karakteri: AÇIK':'👑 Kurucu Girişi';const hb=$('hostboss');if(hb){hb.textContent=(open?'👑 ':'🔒 ')+'Online: 2v1 Boss Odası Kur';hb.classList.toggle('locked',!open);hb.setAttribute('aria-disabled',open?'false':'true');hb.title=open?'':'2v1 Boss odasını sadece Kurucu kodu olanlar açabilir'}}
+function founderLabel(){const open=isFounder(myCode);$('founder').textContent=open?'👑 Kurucu Karakteri: AÇIK':'👑 Kurucu Girişi';const hb=$('hostboss');if(hb){hb.textContent=(open?'👑 ':'🔒 ')+'Online: 2v1 Boss Odası Kur';hb.classList.toggle('locked',!open);hb.setAttribute('aria-disabled',open?'false':'true');hb.title=open?'':'2v1 Boss odasını sadece Kurucu kodu olanlar açabilir'}const ab=$('adminbtn');if(ab){ab.classList.toggle('locked',!open);ab.setAttribute('aria-disabled',open?'false':'true');ab.title=open?'':'Admin panelini sadece Kurucu kodu olanlar açabilir'}if(!open)closeAdmin()}
 function promptBossLock(){showMenu('VS ARENA','2v1 Boss odasını sadece Kurucu kodu olanlar açabilir');$('fbox').hidden=false;const f=$('fcode');if(f&&f.focus)f.focus()}
+let pendingAdmin=false;
+function promptAdminLock(){pendingAdmin=true;showMenu('VS ARENA','Admin panelini sadece Kurucu kodu olanlar açabilir');$('fbox').hidden=false;const f=$('fcode');if(f&&f.focus)f.focus()}
+function closeAdmin(){const el=$('admin');if(el)el.hidden=true}
 function saveCode(){try{localStorage.setItem('vs-kurucu',myCode)}catch(e){}founderLabel()}
 onTap($('founder'),()=>{
   if(isFounder(myCode)){myCode='';$('status').textContent='';saveCode()}
@@ -268,6 +302,7 @@ onTap($('fok'),()=>{
   const c=$('fcode').value.trim().toUpperCase();
   if(!isFounder(c))return void($('status').textContent='Kod yanlış.');
   myCode=c;$('fbox').hidden=true;$('status').textContent='Kurucu açıldı! Şimdi bir mod seç.';saveCode();
+  if(pendingAdmin){pendingAdmin=false;openAdmin()}
 });
 founderLabel();
 let guestCode='',roomInvite='';
@@ -884,6 +919,155 @@ onTap($('again'),()=>{if(net&&anyConnOpen()){voteAgain(myIndex());broadcast({typ
 onTap($('pickagain'),()=>{againVotes=[false,false,false];if(net)broadcast({type:'pick'});openSelect(net?'online':mode)});
 const invite=new URLSearchParams(location.search).get('oda');
 if(invite){$('code').value=invite.slice(0,6);$('status').textContent='Davet aldın: Katıl\'a bas.'}
+
+// ---- ADMIN PANELİ + AKTİF OYUNCU TAKİBİ ----
+// Her oyuncu yalnızca oyun durumunu genel presence kanalına yayınlar; kişisel veri gönderilmez.
+const presenceId='oyuncu-'+rid();
+const adminPlayers=new Map();
+let presenceCh=null,presenceReady=false,lastPresenceSig='',lastPresenceAt=0;
+const ADMIN_ROLES=['Host','Misafir','Yerel'];
+const ADMIN_CHARS=['Hızlı','Dengeli','Güçlü','Kurucu'];
+const ADMIN_MODES=['1v1','2v1 Boss','Antrenman CPU','Aynı Cihazda 2 Kişi','Ana Menü'];
+const ADMIN_STATUSES=['Ana menüde','Karakter seçiyor','Lobide bekliyor','Maçta'];
+const ADMIN_COLORS=new Set(['#38bdf8','#fb7185','#a78bfa','#facc15']);
+function adminPayload(){
+  const idx=myIndex();
+  const charKey=chosen[idx]&&CHARS[chosen[idx]]?chosen[idx]:'balanced';
+  const character=charKey==='founder'?'Kurucu':({fast:'Hızlı',balanced:'Dengeli',heavy:'Güçlü'}[charKey]||'Dengeli');
+  const inMatch=(state==='fight'||state==='intro'||state==='ko')&&p[idx];
+  const status=inMatch?'Maçta':(state==='select'?(net&&ready[idx]?'Lobide bekliyor':'Karakter seçiyor'):(net?'Lobide bekliyor':'Ana menüde'));
+  const modeLabel=net?(teamMode?'2v1 Boss':'1v1'):(state==='menu'?'Ana Menü':(mode==='cpu'?'Antrenman CPU':'Aynı Cihazda 2 Kişi'));
+  return{
+    id:presenceId,
+    role:net==='host'?'Host':(net==='guest'?'Misafir':'Yerel'),
+    character,
+    mode:modeLabel,
+    room:peer&&peer.room?String(peer.room).slice(0,6).toUpperCase():'',
+    status,
+    hp:inMatch?Math.max(0,Math.min(100,Math.round(p[idx].hp/Math.max(1,p[idx].max)*100))):null,
+    ki:inMatch?Math.max(0,Math.min(100,Math.round(p[idx].energy||0))):null,
+    color:character==='Kurucu'?'#facc15':['#38bdf8','#fb7185','#a78bfa'][idx],
+    ts:Date.now()
+  };
+}
+function cleanAdminPlayer(id,raw){
+  if(!raw||typeof raw!=='object')return null;
+  const ts=Number(raw.ts);
+  if(!isFinite(ts)||Date.now()-ts>15000||ts>Date.now()+60000)return null;
+  const pct=v=>v===null||v===undefined||!isFinite(Number(v))?null:Math.max(0,Math.min(100,Math.round(Number(v))));
+  const room=typeof raw.room==='string'?raw.room.toUpperCase().slice(0,6):'';
+  return{
+    id:String(id||raw.id||'').slice(0,48),
+    role:ADMIN_ROLES.includes(raw.role)?raw.role:'Yerel',
+    character:ADMIN_CHARS.includes(raw.character)?raw.character:'Dengeli',
+    mode:ADMIN_MODES.includes(raw.mode)?raw.mode:'Ana Menü',
+    room:/^[A-Z0-9]{6}$/.test(room)?room:'',
+    status:ADMIN_STATUSES.includes(raw.status)?raw.status:'Ana menüde',
+    hp:pct(raw.hp),ki:pct(raw.ki),
+    color:ADMIN_COLORS.has(raw.color)?raw.color:'#38bdf8',
+    ts
+  };
+}
+function syncAdminPlayers(left){
+  if(left&&left.key&&left.key!==presenceId)adminPlayers.delete(String(left.key).slice(0,48));
+  if(!presenceCh||!presenceCh.presenceState)return;
+  try{
+    const all=presenceCh.presenceState()||{};
+    for(const id in all){
+      const metas=Array.isArray(all[id])?all[id]:[];
+      const clean=cleanAdminPlayer(id,metas[metas.length-1]);
+      if(clean)adminPlayers.set(clean.id,clean);
+    }
+  }catch(e){}
+  // Anlık presence eksikliği oyuncuyu hemen silmez; leave olayı veya 15 sn bayatlık düşürür.
+  const now=Date.now();
+  for(const [id,pl] of [...adminPlayers])if(id!==presenceId&&now-pl.ts>15000)adminPlayers.delete(id);
+  if(!$('admin').hidden)renderAdmin();
+}
+function publishPresence(force){
+  const payload=adminPayload();
+  adminPlayers.set(presenceId,payload);
+  const sig=[payload.role,payload.character,payload.mode,payload.room,payload.status,payload.color].join('|');
+  const now=Date.now();
+  if(!force&&sig===lastPresenceSig&&now-lastPresenceAt<5000)return;
+  lastPresenceSig=sig;lastPresenceAt=now;
+  if(presenceCh&&presenceReady){
+    try{const r=presenceCh.track(payload);if(r&&r.catch)r.catch(()=>{})}catch(e){}
+  }
+  if(!$('admin').hidden)renderAdmin();
+}
+function initPresence(){
+  if(presenceCh)return;
+  const sb=getSupabase();if(!sb)return;
+  try{
+    presenceCh=sb.channel('vsarena-presence',{config:{presence:{key:presenceId}}});
+    presenceCh.on('presence',{event:'sync'},()=>syncAdminPlayers());
+    presenceCh.on('presence',{event:'join'},()=>syncAdminPlayers());
+    presenceCh.on('presence',{event:'leave'},left=>syncAdminPlayers(left));
+    presenceCh.subscribe(status=>{
+      presenceReady=status==='SUBSCRIBED';
+      if(presenceReady){lastPresenceSig='';publishPresence(true);syncAdminPlayers()}
+    });
+  }catch(e){presenceCh=null;presenceReady=false}
+}
+function adminAgo(ts){
+  const sec=Math.max(0,Math.round((Date.now()-ts)/1000));
+  return sec<2?'şimdi':sec+' sn önce';
+}
+function renderAdmin(){
+  const now=Date.now();
+  for(const [id,pl] of [...adminPlayers])if(now-pl.ts>15000)adminPlayers.delete(id);
+  const players=[...adminPlayers.values()].sort((a,b)=>(b.id===presenceId)-(a.id===presenceId)||(b.status==='Maçta')-(a.status==='Maçta')||b.ts-a.ts);
+  $('admin-count').textContent=players.length+' aktif oyuncu';
+  const list=$('admin-list');list.innerHTML='';
+  if(!players.length){
+    const empty=document.createElement('div');empty.className='admin-empty';empty.textContent='Aktif oyuncu görünmüyor. Bağlantı kurulunca liste otomatik yenilenir.';list.appendChild(empty);return;
+  }
+  players.forEach(pl=>{
+    const card=document.createElement('article');card.className='admin-player';
+    const top=document.createElement('div');top.className='admin-top';
+    const dot=document.createElement('span');dot.className='admin-dot';dot.style.background=pl.color;dot.style.color=pl.color;
+    const name=document.createElement('span');name.className='admin-name';
+    name.textContent=(pl.character==='Kurucu'?'👑 ':'')+pl.character+' • '+pl.role+(pl.id===presenceId?' (Sen)':'');
+    const badge=document.createElement('span');badge.className='admin-badge '+(pl.status==='Maçta'?'fight':pl.status==='Ana menüde'?'menu':'lobby');badge.textContent=pl.status;
+    top.append(dot,name,badge);card.appendChild(top);
+    const meta=document.createElement('div');meta.className='admin-meta';
+    const lines=[['Mod',pl.mode],['Oda kodu',pl.room||'—'],['Son görülme',adminAgo(pl.ts)]];
+    lines.forEach(([label,value],i)=>{
+      const b=document.createElement('b');b.textContent=label+': ';meta.append(b,document.createTextNode(value));
+      if(i<lines.length-1)meta.appendChild(document.createElement('br'));
+    });
+    card.appendChild(meta);
+    if(pl.hp!==null||pl.ki!==null){
+      const bars=document.createElement('div');bars.className='admin-bars';
+      [['CAN',pl.hp,'#22c55e'],['Kİ',pl.ki,'#38bdf8']].forEach(([label,value,color])=>{
+        if(value===null)return;
+        const row=document.createElement('div');row.className='admin-bar';
+        const lab=document.createElement('span');lab.textContent=label;
+        const track=document.createElement('div');track.className='admin-track';
+        const fill=document.createElement('div');fill.className='admin-fill';fill.style.width=value+'%';fill.style.background=color;
+        track.appendChild(fill);
+        const val=document.createElement('span');val.textContent='%'+value;
+        row.append(lab,track,val);bars.appendChild(row);
+      });
+      card.appendChild(bars);
+    }
+    list.appendChild(card);
+  });
+}
+function openAdmin(){
+  if(!isFounder(myCode)){promptAdminLock();return false}
+  initPresence();publishPresence(true);syncAdminPlayers();
+  $('admin').hidden=false;renderAdmin();return true;
+}
+onTap($('adminbtn'),()=>openAdmin());
+onTap($('admin-close'),()=>closeAdmin());
+$('admin').addEventListener('pointerdown',e=>{if(e.target===$('admin'))closeAdmin()});
+addEventListener('keydown',e=>{if(e.key==='Escape')closeAdmin()});
+addEventListener('pagehide',()=>{if(presenceCh&&presenceReady){try{presenceCh.untrack()}catch(e){}}});
+initPresence();publishPresence(true);
+setInterval(()=>{initPresence();publishPresence(false);if(!$('admin').hidden)renderAdmin()},1000);
+setInterval(()=>publishPresence(true),5000);
 
 let cine=null;
 function foeOf(f){
